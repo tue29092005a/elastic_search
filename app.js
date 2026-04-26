@@ -105,11 +105,61 @@ app.post('/api/data/seed', async (req, res) => {
   }
 });
 
+// ==================== CACHE CLEAR ENDPOINT ====================
+app.post('/api/cache/clear', async (req, res) => {
+  try {
+    // Xóa cache một cách an toàn, không quan tâm index có tồn tại hay không
+    await client.indices.clearCache({ 
+      index: ['my-index', 'books_autocomplete'],
+      ignore_unavailable: true 
+    });
+    res.json({ success: true, message: "Elasticsearch cache cleared" });
+  } catch (error) {
+    console.error("❌ Cache clear error:", error.message);
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// ==================== AUTOCOMPLETE ENDPOINT ====================
+app.get('/api/autocomplete', async (req, res) => {
+  try {
+    const query = req.query.query || '';
+    const nocache = req.query.nocache === 'true';
+    if (!query.trim()) {
+      return res.json({ success: true, results: [] });
+    }
+
+    const result = await client.search({
+      index: 'books_autocomplete',
+      size: 5,
+      request_cache: !nocache,
+      query: {
+        multi_match: {
+          query: query,
+          fields: ['title', 'author'],
+          type: 'bool_prefix'
+        }
+      }
+    });
+
+    const suggestions = result.hits.hits.map(hit => ({
+      title: hit._source.title,
+      author: hit._source.author
+    }));
+
+    res.json({ success: true, results: suggestions, took: result.took });
+  } catch (error) {
+    console.error("❌ Autocomplete error:", error.message);
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
 // ==================== SEARCH ENDPOINT ====================
 app.get('/api/search', async (req, res) => {
   try {
     const query = req.query.query || '';
     const page = parseInt(req.query.page) || 1;
+    const nocache = req.query.nocache === 'true';
     const size = 10;
     const from = (page - 1) * size;
 
@@ -121,6 +171,7 @@ app.get('/api/search', async (req, res) => {
       index: 'my-index',
       from,
       size,
+      request_cache: !nocache,
       query: {
         multi_match: {
           query: query,
@@ -138,7 +189,7 @@ app.get('/api/search', async (req, res) => {
     const total = result.hits.total.value;
     const pages = Math.ceil(total / size);
 
-    res.json({ success: true, results: books, total, page, pages });
+    res.json({ success: true, results: books, total, page, pages, took: result.took });
   } catch (error) {
     console.error("❌ Search error:", error.message);
     res.status(500).json({ success: false, error: error.message });

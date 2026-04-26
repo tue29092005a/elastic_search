@@ -14,15 +14,13 @@ A full-stack search application featuring a Node.js Express backend connected to
 npm install
 ```
 
-### 2. Setup Directories & Start Server
+### 2. Setup & Start Server
 ```bash
-# Create public directory for frontend
-node create-dirs.js
+# Run full setup (Creates public directory, HTML interface, and Autocomplete index)
+npm run setup
 
 # Start the server
 npm start
-# or
-node app.js
 ```
 
 The server will start on **http://localhost:3000**
@@ -30,10 +28,13 @@ The server will start on **http://localhost:3000**
 ### 3. Seed Sample Data
 Open your browser and go to **http://localhost:3000**, then click the **🌱 Seed Sample Data** button.
 
-Or via curl:
-```bash
-curl -X POST http://localhost:3000/api/data/seed
-```
+### 4. Performance Measurement (No Cache)
+The system includes features to measure real-world performance:
+- **Disable Cache Checkbox**: Bypasses Elasticsearch's internal request cache.
+- **Clear ES Cache Button**: Manually flushes all caches for the indices.
+- **Execution Time Display**: Shows exactly how many milliseconds Elasticsearch took to process the query.
+
+Use these tools to compare speeds with and without caching enabled.
 
 ### 4. Start Searching!
 Use the search bar to find books by:
@@ -45,6 +46,18 @@ Use the search bar to find books by:
 ## 📋 API Endpoints
 
 ### Health Check
+```
+GET /api/health
+```
+Check if server and Elasticsearch are running.
+
+### Autocomplete (Search-as-you-type)
+```
+GET /api/autocomplete?query=<prefix>
+```
+Returns top 5 book suggestions matching the prefix using Edge n-gram.
+
+### Seed Sample Data
 ```
 GET /api/health
 ```
@@ -135,11 +148,11 @@ The database includes 30 classic and modern books with:
 
 ## 🔍 Search Features
 
-- **Multi-field Search**: Searches across title, author, description, and genre
-- **Relevance Scoring**: Results ranked by relevance (title matches weighted higher)
-- **Pagination**: 10 results per page with navigation
-- **Real-time Results**: Instant feedback as you type
-- **Query Highlighting**: Search terms are matched and scored
+- **Autocomplete (Type-ahead)**: Real-time suggestions as you type using `edge_ngram` tokenizer.
+- **Multi-field Search**: Searches across title, author, description, and genre.
+- **Relevance Scoring**: Results ranked by relevance (title matches weighted higher).
+- **Pagination**: 10 results per page with navigation.
+- **Real-time Results**: Instant feedback for full searches.
 
 ## 🛠️ Architecture
 
@@ -160,11 +173,13 @@ The database includes 30 classic and modern books with:
 ```
 elastic_search/
 ├── app.js                 # Main Express server with API endpoints
+├── setup_autocomplete.js  # Script to initialize Edge n-gram index
+├── autocomplete_config.json # ES analysis settings & mappings
 ├── public/
-│   └── index.html        # Frontend UI
-├── package.json          # Dependencies
-├── .env                  # Environment variables (Elasticsearch config)
-├── docker-compose.yml    # Elasticsearch Docker setup
+│   └── index.html        # Frontend UI with Autocomplete dropdown
+├── package.json          # Dependencies (v8.12.0 client)
+├── .env                  # Environment variables
+├── docker-compose.yml    # Elasticsearch 8.12.0 Docker setup
 └── README.md            # This file
 ```
 
@@ -180,14 +195,15 @@ PORT=3000
 
 ## ⚙️ Configuration
 
-### Elasticsearch Index
-- **Index Name**: `my-index`
+### Elasticsearch Indices
+- **Index Name**: `my-index` (Standard search)
+- **Index Name**: `books_autocomplete` (Autocomplete search)
 - **Mappings**:
-  - `title`: text (searchable, weighted in queries)
-  - `author`: text (searchable)
-  - `description`: text (searchable)
-  - `year`: integer (not searchable)
-  - `genre`: keyword (exact match)
+  - `title`: text (edge_ngram for autocomplete, standard for search)
+  - `author`: text (edge_ngram for autocomplete)
+  - `description`: text
+  - `year`: integer
+  - `genre`: keyword
 
 ### Search Query
 Uses Elasticsearch's `multi_match` query with field weighting:
