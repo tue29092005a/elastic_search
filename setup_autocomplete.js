@@ -14,10 +14,26 @@ const client = new Client({
   }
 });
 
+async function waitForElasticsearch(maxAttempts = 10) {
+  console.log('⏳ Waiting for Elasticsearch to be ready...');
+  for (let i = 1; i <= maxAttempts; i++) {
+    try {
+      await client.ping();
+      console.log('✅ Elasticsearch is reachable!');
+      return true;
+    } catch (error) {
+      console.log(`  (Attempt ${i}/${maxAttempts}) Elasticsearch not ready yet...`);
+      await new Promise(resolve => setTimeout(resolve, 5000));
+    }
+  }
+  throw new Error('Elasticsearch was not reachable after multiple attempts.');
+}
+
 const INDEX_NAME = 'books_autocomplete';
 
 async function setup() {
   try {
+    await waitForElasticsearch();
     console.log(`🚀 Starting setup for index: ${INDEX_NAME}...`);
 
     // 1. Delete existing index
